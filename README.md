@@ -57,6 +57,7 @@ Windows 11 may hide the icon in the tray overflow (`^`). To keep it visible: Set
 - **The hotkey does nothing:** sign out and back in. Check that **Toggle Mic** exists in Win+R > `shell:programs`, and that no other shortcut or app uses the same keys.
 - **"Running scripts is disabled on this system":** start scripts with `powershell -ExecutionPolicy Bypass -File <script>`, or allow local scripts for your user once: `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser`.
 - **"The argument to the -File parameter does not exist":** check the path, and that the filename has no hidden characters (rename the file by retyping its name).
+- **The indicator stopped showing:** check `%LOCALAPPDATA%\MicIndicator.log`. It records start, stop, sleep/wake, errors reading the mic and startup failures. A `Started` line with no `Stopped` after it means the process was killed or crashed.
 - **Something else fails:** run `.\ToggleMic.ps1` or `.\MicIndicator.ps1` from the project folder in PowerShell to see the error message.
 
 ## Stop or uninstall
