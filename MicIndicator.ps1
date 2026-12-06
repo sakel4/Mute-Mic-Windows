@@ -1,10 +1,18 @@
 # Shows a red tray icon while the default recording device is muted.
+
+# Log to %LOCALAPPDATA%\MicIndicator.log. "Started" with no "Stopped" after it means the process was killed or crashed.
+$log = "$env:LOCALAPPDATA\MicIndicator.log"
+if ((Test-Path $log) -and (Get-Item $log).Length -gt 1MB) { Remove-Item $log }
+function Write-Log($msg) { Add-Content $log "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$PID] $msg" }
+trap { Write-Log "Fatal: $_"; break }
+
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Import-Module AudioDeviceCmdlets -ErrorAction Stop
 
 # Only one copy at a time: quit if another one is already running.
 $mutex = New-Object System.Threading.Mutex($false, 'Local\MicIndicator')
-if (-not $mutex.WaitOne(0)) { exit }
+if (-not $mutex.WaitOne(0)) { Write-Log 'Already running, exiting'; exit }
+Write-Log 'Started'
 
 $icon = New-Object System.Windows.Forms.NotifyIcon
 # Draw a white microphone with a slash on a red circle.
@@ -34,7 +42,22 @@ $icon.ContextMenuStrip = $menu
 # Check the mute state twice a second, so any way of muting is picked up.
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 500
-$timer.Add_Tick({ $icon.Visible = [bool](Get-AudioDevice -RecordingMute) })
+$script:lastTick = Get-Date
+$script:lastError = $null
+$timer.Add_Tick({
+    # A long gap between ticks means the PC was asleep.
+    $gap = ((Get-Date) - $script:lastTick).TotalSeconds
+    if ($gap -gt 60) { Write-Log "Resumed after $([int]$gap)s gap (sleep?)" }
+    $script:lastTick = Get-Date
+    # The mic can vanish for a moment (wake from sleep, USB replug): log it once and keep going.
+    try {
+        $icon.Visible = [bool](Get-AudioDevice -RecordingMute)
+        if ($script:lastError) { Write-Log 'Mic readable again'; $script:lastError = $null }
+    } catch {
+        if ("$_" -ne $script:lastError) { Write-Log "Mute check failed: $_"; $script:lastError = "$_" }
+    }
+})
 $timer.Start()
 
-[System.Windows.Forms.Application]::Run()
+[System.Windows.Forms.Application]::add_ThreadException({ Write-Log "Unhandled: $($_.Exception)" })
+try { [System.Windows.Forms.Application]::Run() } finally { Write-Log 'Stopped' }
